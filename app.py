@@ -4,7 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, current_user, login_required
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date, timedelta
-from sqlalchemy import func, distinct, case
+from sqlalchemy import func, distinct
 import calendar
 from collections import defaultdict
 
@@ -188,11 +188,9 @@ HTML_TEMPLATE = """
                         </div>
                     </div>
 
-                    <div class="lg:col-span-2">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            <div class="card"><h3 class="text-lg font-medium text-gray-800 mb-4">Historical Spending</h3><div class="h-80 w-full" id="monthlyBarChart-container"><canvas id="monthlyBarChart"></canvas></div></div>
-                            <div class="card"><h3 class="text-lg font-medium text-gray-800 mb-4">Monthly Pacing</h3><div class="h-80 w-full" id="pacingChart-container"><canvas id="pacingChart"></canvas></div></div>
-                        </div>
+                    <div class="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="card md:col-span-1"><h3 class="text-lg font-medium text-gray-800 mb-4">Historical Spending</h3><div class="h-80 w-full" id="monthlyBarChart-container"><canvas id="monthlyBarChart"></canvas></div></div>
+                        <div class="card md:col-span-1"><h3 class="text-lg font-medium text-gray-800 mb-4">Monthly Pacing</h3><div class="h-80 w-full" id="pacingChart-container"><canvas id="pacingChart"></canvas></div></div>
                     </div>
 
                     <div class="lg:col-span-3">
@@ -225,34 +223,6 @@ HTML_TEMPLATE = """
                                         {% endfor %}
                                     </tbody>
                                 </table>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="lg:col-span-3">
-                         <div class="card">
-                            <h2 class="text-xl font-semibold text-gray-800 mb-4">Advanced Financial Analysis</h2>
-                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-4">
-                                <div class="h-96 w-full">
-                                    <h3 class="text-lg font-medium text-center text-gray-700 mb-2">Spending Breakdown</h3>
-                                    <div id="treemapChart-container"><canvas id="treemapChart"></canvas></div>
-                                </div>
-                                <div class="h-96 w-full">
-                                    <h3 class="text-lg font-medium text-center text-gray-700 mb-2">This Month vs. Last Month</h3>
-                                    <div id="radarChart-container"><canvas id="radarChart"></canvas></div>
-                                </div>
-                                <div class="h-96 w-full">
-                                    <h3 class="text-lg font-medium text-center text-gray-700 mb-2">Category Spending Over Time</h3>
-                                    <div id="stackedBarChart-container"><canvas id="stackedBarChart"></canvas></div>
-                                </div>
-                                <div class="h-96 w-full">
-                                    <h3 class="text-lg font-medium text-center text-gray-700 mb-2">Spending Habit Analysis</h3>
-                                    <div id="bubbleChart-container"><canvas id="bubbleChart"></canvas></div>
-                                </div>
-                                <div class="lg:col-span-2 h-96 w-full">
-                                    <h3 class="text-lg font-medium text-center text-gray-700 mb-2">Expense Distribution (Polar Area)</h3>
-                                    <div id="polarAreaChart-container"><canvas id="polarAreaChart"></canvas></div>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -341,7 +311,7 @@ HTML_TEMPLATE = """
                         window.expenseCharts[config.id].destroy();
                     }
                     
-                    const isDataEmpty = !data.labels || data.labels.length === 0;
+                    const isDataEmpty = !data.labels || data.labels.length === 0 || (data.values && data.values.length === 0);
 
                     if (isDataEmpty) {
                         container.innerHTML = noDataMessage;
@@ -363,26 +333,14 @@ HTML_TEMPLATE = """
 
             function getChartJsConfig(type, data) {
                 const chartColors = ['#4f46e5', '#ec4899', '#22c55e', '#f97316', '#8b5cf6', '#14b8a6', '#f59e0b', '#10b981', '#6366f1', '#d946ef'];
+                const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
                 switch (type) {
                     case 'bar':
                         return { type: 'bar', data: { labels: data.labels, datasets: [{ label: 'Total Spending', data: data.values, backgroundColor: 'rgba(79, 70, 229, 0.8)', borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } } };
                     case 'pacing':
-                    case 'category-trend':
                         const lineDatasets = data.datasets.map((ds, i) => ({ ...ds, borderColor: chartColors[i % chartColors.length], backgroundColor: chartColors[i % chartColors.length] + '33', tension: 0.2, fill: false }));
                         return { type: 'line', data: { labels: data.labels, datasets: lineDatasets }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { position: 'top' } } } };
-                    case 'treemap':
-                        return { type: 'treemap', data: { datasets: [{ tree: data.values, key: 'value', labels: { display: true, color: 'white', font: { size: 14, weight: 'bold' } }, backgroundColor: (ctx) => chartColors[ctx.dataIndex % chartColors.length] }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } };
-                    case 'radar':
-                        const radarDatasets = data.datasets.map((ds, i) => ({ ...ds, borderColor: chartColors[i], backgroundColor: chartColors[i] + '4D' }));
-                        return { type: 'radar', data: { labels: data.labels, datasets: radarDatasets }, options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true } } } };
-                    case 'stacked-bar':
-                        const stackedDatasets = data.datasets.map((ds, i) => ({ ...ds, backgroundColor: chartColors[i % chartColors.length] }));
-                        return { type: 'bar', data: { labels: data.labels, datasets: stackedDatasets }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }, plugins: { legend: { position: 'top' } } } };
-                    case 'polar-area':
-                        return { type: 'polarArea', data: { labels: data.labels, datasets: [{ data: data.values, backgroundColor: chartColors.map(c => c + 'BF') }] }, options: { responsive: true, maintainAspectRatio: false } };
-                    case 'bubble':
-                        return { type: 'bubble', data: { datasets: [{ label: 'Spending Habits', data: data.values, backgroundColor: chartColors.map(c => c + 'BF') }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(context) { let d = context.raw; return `${d.label}: ${d.r.toFixed(2)} (₹${d.y.toFixed(2)} avg over ${d.x} transactions)`; } } } }, scales: { x: { title: { display: true, text: 'Number of Transactions' } }, y: { title: { display: true, text: 'Average Amount (₹)' } } } } };
                     default:
                         return {};
                 }
@@ -391,14 +349,8 @@ HTML_TEMPLATE = """
             document.addEventListener('DOMContentLoaded', () => {
                 const chartConfigs = [
                     { id: 'monthlyBarChart', type: 'bar', url: `/chart-data?type=bar` },
-                    { id: 'pacingChart', type: 'pacing', url: `/chart-data?type=pacing&month={{ selected_month }}&year={{ selected_year }}` },
-                    { id: 'treemapChart', type: 'treemap', url: `/chart-data?type=treemap&month={{ selected_month }}&year={{ selected_year }}` },
-                    { id: 'radarChart', type: 'radar', url: `/chart-data?type=radar&month={{ selected_month }}&year={{ selected_year }}` },
-                    { id: 'stackedBarChart', type: 'stacked-bar', url: `/chart-data?type=category-trend` },
-                    { id: 'polarAreaChart', type: 'polar-area', url: `/chart-data?type=polar-area&month={{ selected_month }}&year={{ selected_year }}` },
-                    { id: 'bubbleChart', type: 'bubble', url: `/chart-data?type=bubble&month={{ selected_month }}&year={{ selected_year }}` }
+                    { id: 'pacingChart', type: 'pacing', url: `/chart-data?type=pacing&month={{ selected_month }}&year={{ selected_year }}` }
                 ];
-
                 chartConfigs.forEach(renderChart);
             });
         </script>
@@ -557,9 +509,6 @@ def chart_data():
     except (ValueError, TypeError):
         month, year = today.month, today.year
 
-    start_date = date(year, month, 1)
-    end_date = date(year, month, calendar.monthrange(year, month)[1])
-
     if chart_type == 'bar':
         labels, values = [], []
         for i in range(5, -1, -1):
@@ -573,33 +522,6 @@ def chart_data():
     
     if chart_type == 'pacing':
         return jsonify(get_pacing_chart_data(current_user.id, year, month))
-        
-    if chart_type == 'category-trend':
-        return jsonify(get_category_trend_data(current_user.id))
-
-    # --- New Chart Endpoints ---
-    category_data = db.session.query(Expense.category, func.sum(Expense.amount)).filter(
-        Expense.user_id == current_user.id, Expense.date.between(start_date, end_date)
-    ).group_by(Expense.category).order_by(func.sum(Expense.amount).desc()).all()
-    
-    if chart_type == 'treemap':
-        return jsonify({'labels': ['Categories'], 'values': [{'label': r[0], 'value': r[1]} for r in category_data]})
-
-    if chart_type == 'polar-area':
-        return jsonify({'labels': [r[0] for r in category_data], 'values': [r[1] for r in category_data]})
-
-    if chart_type == 'radar':
-        return jsonify(get_radar_chart_data(current_user.id, year, month))
-        
-    if chart_type == 'bubble':
-        bubble_data = db.session.query(
-            Expense.category, func.sum(Expense.amount), func.count(Expense.id)
-        ).filter(
-            Expense.user_id == current_user.id, Expense.date.between(start_date, end_date)
-        ).group_by(Expense.category).all()
-        
-        values = [{'label': r[0], 'x': r[2], 'y': r[1]/r[2], 'r': r[1]/100} for r in bubble_data]
-        return jsonify({'labels': ['Categories'], 'values': values})
     
     return jsonify({})
 
@@ -614,7 +536,6 @@ def _month_delta(months):
 def get_pacing_chart_data(user_id, year, month):
     start_current = date(year, month, 1)
     days_in_month = calendar.monthrange(year, month)[1]
-    end_current = date(year, month, days_in_month)
     start_prev = (start_current - timedelta(days=1)).replace(day=1)
 
     datasets = []
@@ -626,44 +547,6 @@ def get_pacing_chart_data(user_id, year, month):
         cumulative_totals = [sum(daily_totals[day] for day in range(1, i + 1)) for i in range(1, days_in_month + 1)]
         datasets.append({'label': label, 'data': cumulative_totals})
     return {'labels': list(range(1, days_in_month + 1)), 'datasets': datasets}
-
-def get_radar_chart_data(user_id, year, month):
-    key_categories = ['Groceries', 'Travel', 'Entertainment', 'Shopping', 'Health']
-    start_current = date(year, month, 1)
-    end_current = date(year, month, calendar.monthrange(year, month)[1])
-    start_prev = (start_current - timedelta(days=1)).replace(day=1)
-    end_prev = start_current - timedelta(days=1)
-    
-    datasets = []
-    for period_start, period_end, label in [(start_current, end_current, 'This Month'), (start_prev, end_prev, 'Last Month')]:
-        category_totals = db.session.query(Expense.category, func.sum(Expense.amount)).filter(
-            Expense.user_id == user_id, Expense.date.between(period_start, period_end), Expense.category.in_(key_categories)
-        ).group_by(Expense.category).all()
-        totals_dict = {c: t for c, t in category_totals}
-        datasets.append({'label': label, 'data': [totals_dict.get(cat, 0) for cat in key_categories]})
-    
-    return {'labels': key_categories, 'datasets': datasets}
-
-def get_category_trend_data(user_id):
-    six_months_ago = (date.today().replace(day=1)) - timedelta(days=150)
-    six_months_ago = six_months_ago.replace(day=1)
-
-    top_categories = [c[0] for c in db.session.query(Expense.category, func.sum(Expense.amount)).filter(Expense.user_id == user_id, Expense.date >= six_months_ago).group_by(Expense.category).order_by(func.sum(Expense.amount).desc()).limit(4).all()]
-    if not top_categories: return {'labels': [], 'datasets': []}
-
-    labels = [(_month_delta(i)).strftime('%b %Y') for i in range(5, -1, -1)]
-    datasets = []
-
-    for category in top_categories:
-        monthly_totals = []
-        for i in range(5, -1, -1):
-            target_date = _month_delta(i)
-            s, e = date(target_date.year, target_date.month, 1), date(target_date.year, target_date.month, calendar.monthrange(target_date.year, target_date.month)[1])
-            total = db.session.query(func.sum(Expense.amount)).filter(Expense.user_id == user_id, Expense.category == category, Expense.date.between(s, e)).scalar() or 0
-            monthly_totals.append(total)
-        datasets.append({'label': category, 'data': monthly_totals})
-    
-    return {'labels': labels, 'datasets': datasets}
 
 def get_dashboard_stats(month, year):
     stats = {'today_spending': 0, 'total_month': 0, 'projected_monthly_total': 0, 'summary': []}
@@ -678,17 +561,22 @@ def get_dashboard_stats(month, year):
     
     stats['today_spending'] = db.session.query(func.sum(Expense.amount)).filter(Expense.user_id == current_user.id, Expense.date == today).scalar() or 0
     
-    total_all_expenses_so_far = db.session.query(func.sum(Expense.amount)).filter(Expense.user_id == current_user.id, Expense.date.between(start_date, end_date)).scalar() or 0
+    total_all_expenses_so_far = db.session.query(func.sum(Expense.amount)).filter(
+        Expense.user_id == current_user.id, Expense.date.between(start_date, end_date)
+    ).scalar() or 0
     stats['total_month'] = total_all_expenses_so_far
 
     categories_to_project = ['Food (Morning)', 'Food (Afternoon)', 'Food (Evening)', 'Food (Night)', 'Food (Additional)', 'Groceries']
-    total_food_groceries_so_far = db.session.query(func.sum(Expense.amount)).filter(Expense.user_id == current_user.id, Expense.date.between(start_date, end_date), Expense.category.in_(categories_to_project)).scalar() or 0
+    total_food_groceries_so_far = db.session.query(func.sum(Expense.amount)).filter(
+        Expense.user_id == current_user.id, Expense.date.between(start_date, end_date), Expense.category.in_(categories_to_project)
+    ).scalar() or 0
     avg_food_groceries = (total_food_groceries_so_far / days_passed) if days_passed > 0 else 0
     
     remaining_days = days_in_month - days_passed
     if remaining_days < 0: remaining_days = 0
     stats['projected_monthly_total'] = total_all_expenses_so_far + (avg_food_groceries * remaining_days)
-
+    
+    # Logic for summary table
     categories_to_track = {'Total Food': ['Food (Morning)', 'Food (Afternoon)', 'Food (Evening)', 'Food (Night)'], 'Additional Food': ['Food (Additional)'], 'Groceries': ['Groceries'], 'Travel': ['Travel'], 'Entertainment': ['Entertainment'], 'Essentials': ['Essentials'], 'One-time Purchase': ['One-time Purchase'], 'Rent': ['Rent'], 'Electricity': ['Electricity'], 'Water': ['Water']}
     categories_for_ind_projection = ['Total Food', 'Additional Food', 'Groceries']
     summary_list = []
