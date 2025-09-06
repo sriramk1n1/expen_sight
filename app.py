@@ -4,7 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, current_user, login_required
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date, timedelta
-from sqlalchemy import func, distinct
+from sqlalchemy import func, distinct, extract
 import calendar
 from collections import defaultdict
 
@@ -46,59 +46,17 @@ def load_user(user_id):
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="night">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ title }} - Expense Tracker</title>
+    <title>{{ title }} - ExpenSight</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.10.1/dist/full.min.css" rel="stylesheet" type="text/css" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-treemap@2.3.0"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f8fafc; /* cool-gray-50 */
-        }
-        .card {
-            background-color: white;
-            border-radius: 0.75rem;
-            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-            padding: 1.5rem;
-        }
-        .btn-primary {
-            background-color: #4f46e5; /* indigo-600 */
-            color: white;
-            font-weight: 500;
-            padding: 0.75rem 1.5rem;
-            border-radius: 0.5rem;
-            transition: background-color 0.3s ease;
-        }
-        .btn-primary:hover {
-            background-color: #4338ca; /* indigo-700 */
-        }
-        .form-input {
-            width: 100%;
-            padding: 0.75rem;
-            border: 1px solid #d1d5db; /* gray-300 */
-            border-radius: 0.5rem;
-            transition: border-color 0.3s ease, box-shadow 0.3s ease;
-        }
-        .form-input:focus {
-            outline: none;
-            border-color: #4f46e5;
-            box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.3);
-        }
-        .alert {
-            padding: 1rem;
-            border-radius: 0.5rem;
-            margin-bottom: 1rem;
-        }
-        .alert-success { background-color: #d1fae5; color: #065f46; }
-        .alert-danger { background-color: #fee2e2; color: #991b1b; }
-        .alert-info { background-color: #dbeafe; color: #1e40af; }
-        .modal-overlay { transition: opacity 0.3s ease; }
-        .modal-container { transition: transform 0.3s ease; }
+        body { font-family: 'Inter', sans-serif; }
         .chart-message {
             display: flex;
             align-items: center;
@@ -108,210 +66,163 @@ HTML_TEMPLATE = """
             text-align: center;
             padding: 1rem;
         }
+        /* Custom scrollbar for a more integrated feel */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: hsl(var(--b2)); }
+        ::-webkit-scrollbar-thumb { background: hsl(var(--b3)); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: hsl(var(--bc)/.5); }
     </style>
 </head>
-<body class="antialiased">
-    <div class="min-h-screen">
+<body>
+    <div class="min-h-screen bg-base-200 text-base-content">
 
         {% if page == 'dashboard' %}
         
-        <div class="bg-gray-100">
-            <header class="bg-white shadow-sm">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div class="flex justify-between items-center py-4">
-                        <h1 class="text-2xl font-bold text-gray-900">Expense Dashboard</h1>
-                        <div class="flex items-center space-x-4">
-                            <span class="text-gray-600">Welcome, {{ current_user.username }}!</span>
-                            <a href="{{ url_for('logout') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-500">Logout</a>
+        <div class="drawer lg:drawer-open">
+            <input id="my-drawer-2" type="checkbox" class="drawer-toggle" />
+            
+            <div class="drawer-content flex flex-col">
+                <header class="sticky top-0 z-30 flex h-16 w-full justify-center bg-opacity-90 backdrop-blur transition-all duration-100 bg-base-100 text-base-content shadow-sm">
+                    <nav class="navbar w-full">
+                        <div class="flex flex-1 md:gap-1 lg:gap-2">
+                            <label for="my-drawer-2" class="btn btn-square btn-ghost drawer-button lg:hidden">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="inline-block w-6 h-6 stroke-current"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                            </label>
+                            <span class="font-bold text-lg hidden md:inline">Dashboard</span>
+                        </div> 
+                        <div class="flex-0">
+                           <span class="text-sm opacity-70 mr-4">Welcome, {{ current_user.username }}!</span>
+                           <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline btn-error">Logout</a>
+                        </div>
+                    </nav>
+                </header>
+
+                <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+                    {% with messages = get_flashed_messages(with_categories=true) %}
+                        {% if messages %}
+                            {% for category, message in messages %}
+                            <div role="alert" class="alert alert-{{ 'error' if category == 'danger' else category }} mb-6 shadow-md">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                <span>{{ message }}</span>
+                            </div>
+                            {% endfor %}
+                        {% endif %}
+                    {% endwith %}
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <div class="stats shadow bg-base-100"><div class="stat"><div class="stat-figure text-error"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" /></svg></div><div class="stat-title">Today's Spending</div><div class="stat-value text-error">₹{{ "%.2f"|format(stats['today_spending']) }}</div></div></div>
+                        <div class="stats shadow bg-base-100"><div class="stat"><div class="stat-figure text-info"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0h18M3 12h18" /></svg></div><div class="stat-title">This Month</div><div class="stat-value text-info">₹{{ "%.2f"|format(stats['total_month']) }}</div></div></div>
+                        <div class="stats shadow bg-base-100"><div class="stat"><div class="stat-figure text-success"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="inline-block w-8 h-8 stroke-current"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg></div><div class="stat-title">Projected Total</div><div class="stat-value text-success">₹{{ "%.2f"|format(stats['projected_monthly_total']) }}</div></div></div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                        <div class="card bg-base-100 shadow-xl"><div class="card-body"><h3 class="card-title mb-4">6-Month Spending Trend</h3><div class="h-80 w-full" id="monthlyBarChart-container"><canvas id="monthlyBarChart"></canvas></div></div></div>
+                        <div class="card bg-base-100 shadow-xl"><div class="card-body"><h3 class="card-title mb-4">Monthly Pacing</h3><div class="h-80 w-full" id="pacingChart-container"><canvas id="pacingChart"></canvas></div></div></div>
+                    </div>
+                    
+                    <div class="card bg-base-100 shadow-xl mb-8">
+                        <div class="card-body">
+                            <h3 class="card-title mb-4">Daily Spending for {{ month_names[selected_month] }}</h3>
+                            <div class="h-80 w-full" id="dailyLineChart-container"><canvas id="dailyLineChart"></canvas></div>
                         </div>
                     </div>
-                </div>
-            </header>
-            
-            <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% if messages %}
-                        {% for category, message in messages %}
-                            <div class="alert alert-{{ category }}">{{ message }}</div>
-                        {% endfor %}
-                    {% endif %}
-                {% endwith %}
 
-                <div class="card mb-8">
-                    <form method="GET" action="{{ url_for('dashboard') }}" class="flex flex-wrap items-end gap-4">
-                        <div>
-                            <label for="month" class="block text-sm font-medium text-gray-700">Month</label>
-                            <select name="month" id="month" class="form-input mt-1 w-48">
-                                {% for i in range(1, 13) %}<option value="{{ i }}" {% if i == selected_month %}selected{% endif %}>{{ month_names[i] }}</option>{% endfor %}
-                            </select>
+                    <div class="card bg-base-100 shadow-xl mb-8">
+                        <div class="card-body">
+                            <h2 class="card-title">Financial Summary for {{ month_names[selected_month] }} {{ selected_year }}</h2>
+                            <div class="overflow-x-auto"><table class="table table-zebra table-sm"><thead><tr><th>Category</th><th>Total</th><th>Avg/Day</th><th>Projected</th></tr></thead><tbody>{% for item in stats['summary'] %}<tr><td class="font-medium">{{ item.name }}</td><td>₹{{ "%.2f"|format(item.total) }}</td><td>₹{{ "%.2f"|format(item.avg) }}</td><td class="font-medium text-success">{% if item.projected > 0 %}₹{{ "%.2f"|format(item.projected) }}{% else %}-{% endif %}</td></tr>{% endfor %}</tbody></table></div>
                         </div>
-                        <div>
-                            <label for="year" class="block text-sm font-medium text-gray-700">Year</label>
-                            <select name="year" id="year" class="form-input mt-1 w-32">
-                                {% for y in range(current_year, current_year-5, -1) %}<option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>{% endfor %}
-                            </select>
+                    </div>
+                    
+                    <div class="card bg-base-100 shadow-xl">
+                        <div class="card-body">
+                            <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                                <h2 class="card-title">{% if view == 'today' %}Today's Expenses{% else %}Expense Log for {{ month_names[selected_month] }}{% endif %}</h2>
+                                <div class="btn-group">
+                                    <a href="{{ url_for('dashboard', month=selected_month, year=selected_year, view='today') }}" class="btn btn-sm {% if view == 'today' %} btn-primary {% else %} btn-outline btn-primary {% endif %}">Today</a>
+                                    <a href="{{ url_for('dashboard', month=selected_month, year=selected_year, view='all') }}" class="btn btn-sm {% if view == 'all' %} btn-primary {% else %} btn-outline btn-primary {% endif %}">All This Month</a>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto"><table class="table table-zebra table-sm"><thead><tr><th>Date</th><th>Amount</th><th>Category</th><th>Description</th><th>Actions</th></tr></thead><tbody>{% for expense in expenses %}<tr><td>{{ expense.date.strftime('%d %b') }}</td><td class="font-medium">₹{{ "%.2f"|format(expense.amount) }}</td><td>{{ expense.category }}</td><td>{{ expense.description or '' }}</td><td class="space-x-2"><button onclick="openEditModal({{ expense.id }}, '{{ expense.date.isoformat() }}', {{ expense.amount }}, '{{ expense.category }}', '{{ expense.description or '' }}')" class="btn btn-xs btn-outline btn-info">Edit</button><a href="{{ url_for('delete_expense', expense_id=expense.id) }}" class="btn btn-xs btn-outline btn-error" onclick="return confirm('Are you sure?')">Del</a></td></tr>{% else %}<tr><td colspan="5" class="text-center py-8 opacity-60">No expenses recorded for this period.</td></tr>{% endfor %}</tbody></table></div>
                         </div>
-                        <button type="submit" class="btn-primary">View</button>
+                    </div>
+
+                </main>
+            </div> 
+            
+            <div class="drawer-side">
+                <label for="my-drawer-2" aria-label="close sidebar" class="drawer-overlay"></label> 
+                <div class="menu p-4 w-80 min-h-full bg-base-100 text-base-content">
+                    <div class="flex items-center gap-2 p-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-8 w-8 text-primary">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 8.25H9m6 3H9m3 6.75h-3a3.375 3.375 0 01-3.375-3.375V11.25a3.375 3.375 0 013.375-3.375h3.75a3.375 3.375 0 013.375 3.375v1.875a3.375 3.375 0 01-3.375 3.375Z" />
+                        </svg>
+                        <span class="font-bold text-2xl">ExpenSight</span>
+                    </div>
+                    
+                    <div class="divider mt-4">Date Filter</div>
+                    <form method="GET" action="{{ url_for('dashboard') }}" class="p-2 space-y-2">
+                        <div class="form-control"><label class="label"><span class="label-text">Month</span></label><select name="month" class="select select-bordered select-sm">{% for i in range(1, 13) %}<option value="{{ i }}" {% if i == selected_month %}selected{% endif %}>{{ month_names[i] }}</option>{% endfor %}</select></div>
+                        <div class="form-control"><label class="label"><span class="label-text">Year</span></label><select name="year" class="select select-bordered select-sm">{% for y in range(current_year, current_year-5, -1) %}<option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></div>
+                        <button type="submit" class="btn btn-primary btn-sm w-full mt-2">View</button>
+                    </form>
+
+                    <div class="divider mt-4">Log Expense</div>
+                    <form method="POST" action="{{ url_for('add_expense') }}" class="p-2 space-y-2">
+                        <div class="form-control"><label class="label"><span class="label-text">Date</span></label><input type="date" name="date" class="input input-bordered input-sm" value="{{ today_iso }}" required></div>
+                        <div class="form-control"><label class="label"><span class="label-text">Amount (₹)</span></label><input type="number" name="amount" step="0.01" class="input input-bordered input-sm" required></div>
+                        <div class="form-control"><label class="label"><span class="label-text">Category</span></label><select name="category" class="select select-bordered select-sm" required>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+                        <div class="form-control"><label class="label"><span class="label-text">Description</span></label><input type="text" name="description" class="input input-bordered input-sm"></div>
+                        <button type="submit" class="btn btn-success w-full mt-2">Add Expense</button>
                     </form>
                 </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                    <div class="card text-center">
-                        <h3 class="text-sm font-medium text-gray-500">Today's Spending</h3>
-                        <p class="mt-1 text-3xl font-semibold text-gray-900">₹{{ "%.2f"|format(stats['today_spending']) }}</p>
-                    </div>
-                    <div class="card text-center">
-                        <h3 class="text-sm font-medium text-gray-500">This Month's Spending</h3>
-                        <p class="mt-1 text-3xl font-semibold text-gray-900">₹{{ "%.2f"|format(stats['total_month']) }}</p>
-                    </div>
-                    <div class="card text-center">
-                        <h3 class="text-sm font-medium text-gray-500">Projected Monthly Total</h3>
-                        <p class="mt-1 text-3xl font-semibold text-indigo-600">₹{{ "%.2f"|format(stats['projected_monthly_total']) }}</p>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    
-                    <div class="lg:col-span-1 space-y-8">
-                        <div class="card">
-                            <h2 class="text-xl font-semibold text-gray-800 mb-4">Add Expense</h2>
-                            <form method="POST" action="{{ url_for('add_expense') }}">
-                                <div class="space-y-4">
-                                    <div><label for="date" class="block text-sm font-medium text-gray-700">Date</label><input type="date" name="date" id="date" class="form-input mt-1" value="{{ today_iso }}" required></div>
-                                    <div><label for="amount" class="block text-sm font-medium text-gray-700">Amount (₹)</label><input type="number" name="amount" id="amount" step="0.01" class="form-input mt-1" required></div>
-                                    <div><label for="category" class="block text-sm font-medium text-gray-700">Category</label><select name="category" id="category" class="form-input mt-1" required>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
-                                    <div><label for="description" class="block text-sm font-medium text-gray-700">Description</label><input type="text" name="description" id="description" class="form-input mt-1"></div>
-                                    <div><button type="submit" class="w-full btn-primary">Add Expense</button></div>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-
-                    <div class="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-8">
-                        <div class="card md:col-span-1"><h3 class="text-lg font-medium text-gray-800 mb-4">Historical Spending</h3><div class="h-80 w-full" id="monthlyBarChart-container"><canvas id="monthlyBarChart"></canvas></div></div>
-                        <div class="card md:col-span-1"><h3 class="text-lg font-medium text-gray-800 mb-4">Monthly Pacing</h3><div class="h-80 w-full" id="pacingChart-container"><canvas id="pacingChart"></canvas></div></div>
-                    </div>
-
-                    <div class="lg:col-span-3">
-                         <div class="card">
-                            <h2 class="text-xl font-semibold text-gray-800 mb-4">Financial Summary for {{ month_names[selected_month] }} {{ selected_year }}</h2>
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Total</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Avg/Day</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Projected</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        {% for item in stats['summary'] %}
-                                        <tr>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ item.name }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{{ "%.2f"|format(item.total) }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{{ "%.2f"|format(item.avg) }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-indigo-600 font-medium">
-                                                {% if item.projected > 0 %}
-                                                    ₹{{ "%.2f"|format(item.projected) }}
-                                                {% else %}
-                                                    -
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="lg:col-span-3">
-                        <div class="card">
-                            <div class="flex justify-between items-center mb-4">
-                                <h2 class="text-xl font-semibold text-gray-800">{% if view == 'today' %}Today's Expenses{% else %}Expenses for {{ month_names[selected_month] }} {{ selected_year }}{% endif %}</h2>
-                                <div class="space-x-2">
-                                    <a href="{{ url_for('dashboard', month=selected_month, year=selected_year, view='today') }}" class="px-4 py-2 text-sm font-medium rounded-md {% if view == 'today' %} bg-indigo-100 text-indigo-700 {% else %} text-gray-600 hover:bg-gray-100 {% endif %}">Today</a>
-                                    <a href="{{ url_for('dashboard', month=selected_month, year=selected_year, view='all') }}" class="px-4 py-2 text-sm font-medium rounded-md {% if view == 'all' %} bg-indigo-100 text-indigo-700 {% else %} text-gray-600 hover:bg-gray-100 {% endif %}">All This Month</a>
-                                </div>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead>
-                                        <tr>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Amount</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Description</th>
-                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        {% for expense in expenses %}
-                                        <tr>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{{ expense.date.strftime('%d %b %Y') }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₹{{ "%.2f"|format(expense.amount) }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ expense.category }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ expense.description or '' }}</td>
-                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-4">
-                                                <button onclick="openEditModal({{ expense.id }}, '{{ expense.date.isoformat() }}', {{ expense.amount }}, '{{ expense.category }}', '{{ expense.description or '' }}')" class="text-indigo-600 hover:text-indigo-900">Edit</button>
-                                                <a href="{{ url_for('delete_expense', expense_id=expense.id) }}" class="text-red-600 hover:text-red-900" onclick="return confirm('Are you sure?')">Delete</a>
-                                            </td>
-                                        </tr>
-                                        {% else %}
-                                        <tr><td colspan="5" class="px-6 py-4 text-center text-gray-500">No expenses recorded for this period.</td></tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </main>
-        </div>
-
-        <div id="editModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 h-full w-full flex items-center justify-center modal-overlay opacity-0 pointer-events-none z-50">
-            <div class="relative mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white modal-container transform -translate-y-10">
-                <h3 class="text-lg font-medium text-gray-900 mb-4 text-center">Edit Expense</h3>
-                <form id="editForm" method="POST">
-                    <div class="space-y-4 text-left">
-                        <div><label for="edit_date" class="block text-sm font-medium text-gray-700">Date</label><input type="date" name="date" id="edit_date" class="form-input mt-1" required></div>
-                        <div><label for="edit_amount" class="block text-sm font-medium text-gray-700">Amount (₹)</label><input type="number" name="amount" id="edit_amount" step="0.01" class="form-input mt-1" required></div>
-                        <div><label for="edit_category" class="block text-sm font-medium text-gray-700">Category</label><select name="category" id="edit_category" class="form-input mt-1" required>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
-                        <div><label for="edit_description" class="block text-sm font-medium text-gray-700">Description</label><input type="text" name="description" id="edit_description" class="form-input mt-1"></div>
-                    </div>
-                    <div class="px-4 py-3 mt-6 space-y-2"><button type="submit" class="w-full btn-primary">Update</button><button type="button" onclick="closeModal('editModal')" class="w-full px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300">Cancel</button></div>
-                </form>
             </div>
         </div>
 
-        <script>
-            // Utility functions for modals
-            function openModal(modalId) { const modal = document.getElementById(modalId); modal.classList.remove('opacity-0', 'pointer-events-none'); modal.querySelector('.modal-container').classList.remove('-translate-y-10'); }
-            function closeModal(modalId) { const modal = document.getElementById(modalId); modal.classList.add('opacity-0'); modal.querySelector('.modal-container').classList.add('-translate-y-10'); setTimeout(() => modal.classList.add('pointer-events-none'), 300); }
-            function openEditModal(id, date, amount, category, description) { const form = document.getElementById('editForm'); form.action = '/edit_expense/' + id; document.getElementById('edit_date').value = date; document.getElementById('edit_amount').value = amount; document.getElementById('edit_category').value = category; document.getElementById('edit_description').value = description || ''; openModal('editModal'); }
+        <dialog id="editModal" class="modal">
+            <div class="modal-box">
+                <h3 class="font-bold text-lg">Edit Expense</h3>
+                <form id="editForm" method="POST">
+                    <div class="py-4 space-y-4">
+                        <div class="form-control w-full"><label class="label"><span class="label-text">Date</span></label><input type="date" name="date" id="edit_date" class="input input-bordered w-full" required></div>
+                        <div class="form-control w-full"><label class="label"><span class="label-text">Amount (₹)</span></label><input type="number" name="amount" id="edit_amount" step="0.01" class="input input-bordered w-full" required></div>
+                        <div class="form-control w-full"><label class="label"><span class="label-text">Category</span></label><select name="category" id="edit_category" class="select select-bordered w-full" required>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+                        <div class="form-control w-full"><label class="label"><span class="label-text">Description</span></label><input type="text" name="description" id="edit_description" class="input input-bordered w-full"></div>
+                    </div>
+                    <div class="modal-action">
+                        <button type="button" class="btn" onclick="document.getElementById('editModal').close()">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Update</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
 
-            // Store chart instances to prevent memory leaks
+        <script>
+            function openEditModal(id, date, amount, category, description) { 
+                const form = document.getElementById('editForm'); 
+                form.action = '/edit_expense/' + id; 
+                document.getElementById('edit_date').value = date; 
+                document.getElementById('edit_amount').value = amount; 
+                document.getElementById('edit_category').value = category; 
+                document.getElementById('edit_description').value = description || ''; 
+                document.getElementById('editModal').showModal(); 
+            }
+
             window.expenseCharts = {};
 
             async function renderChart(config) {
                 const container = document.getElementById(`${config.id}-container`);
                 if (!container) return;
-
-                const noDataMessage = `<div class="chart-message"><p class="text-gray-500">No data available</p></div>`;
-                const errorMessage = `<div class="chart-message"><p class="text-red-500">Could not load chart</p></div>`;
+                const noDataMessage = `<div class="chart-message"><p class="opacity-60">No data available for this chart</p></div>`;
+                const errorMessage = `<div class="chart-message"><p class="text-error">Could not load chart</p></div>`;
 
                 try {
                     const response = await fetch(config.url);
                     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                     const data = await response.json();
 
-                    if (window.expenseCharts[config.id]) {
-                        window.expenseCharts[config.id].destroy();
-                    }
-                    
-                    const isDataEmpty = !data.labels || data.labels.length === 0 || (data.values && data.values.length === 0);
+                    if (window.expenseCharts[config.id]) window.expenseCharts[config.id].destroy();
+                    const isDataEmpty = !data.labels || data.labels.length === 0 || (data.values && data.values.length === 0 && (!data.datasets || data.datasets.every(ds => ds.data.length === 0)));
 
                     if (isDataEmpty) {
                         container.innerHTML = noDataMessage;
@@ -319,58 +230,74 @@ HTML_TEMPLATE = """
                     }
 
                     container.innerHTML = `<canvas id="${config.id}"></canvas>`;
-                    const canvas = document.getElementById(config.id);
-                    const ctx = canvas.getContext('2d');
-                    
+                    const ctx = document.getElementById(config.id).getContext('2d');
                     const chartJsConfig = getChartJsConfig(config.type, data);
                     window.expenseCharts[config.id] = new Chart(ctx, chartJsConfig);
-
                 } catch (error) {
                     console.error(`Chart Error (${config.id}):`, error);
                     container.innerHTML = errorMessage;
                 }
             }
-
+            
             function getChartJsConfig(type, data) {
-                const chartColors = ['#4f46e5', '#ec4899', '#22c55e', '#f97316', '#8b5cf6', '#14b8a6', '#f59e0b', '#10b981', '#6366f1', '#d946ef'];
-                const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                const textColor = '#a6adbb';
+                const gridColor = 'hsl(var(--b3))';
+                const chartColors = { bar: '#16a34a', line1: '#3b82f6', line2: '#ec4899' };
+
+                const commonOptions = {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor } },
+                        x: { grid: { color: gridColor }, ticks: { color: textColor } }
+                    },
+                    plugins: { legend: { labels: { color: textColor } } }
+                };
 
                 switch (type) {
                     case 'bar':
-                        return { type: 'bar', data: { labels: data.labels, datasets: [{ label: 'Total Spending', data: data.values, backgroundColor: 'rgba(79, 70, 229, 0.8)', borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } } };
+                        return { type: 'bar', data: { labels: data.labels, datasets: [{ label: 'Total Spending', data: data.values, backgroundColor: chartColors.bar, borderRadius: 3 }] }, options: { ...commonOptions, plugins: { legend: { display: false } } } };
                     case 'pacing':
-                        const lineDatasets = data.datasets.map((ds, i) => ({ ...ds, borderColor: chartColors[i % chartColors.length], backgroundColor: chartColors[i % chartColors.length] + '33', tension: 0.2, fill: false }));
-                        return { type: 'line', data: { labels: data.labels, datasets: lineDatasets }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { position: 'top' } } } };
-                    default:
-                        return {};
+                        const lineDatasets = data.datasets.map((ds, i) => ({ ...ds, borderColor: i === 0 ? chartColors.line1 : chartColors.line2, backgroundColor: (i === 0 ? chartColors.line1 : chartColors.line2) + '33', tension: 0.3, pointRadius: 2, fill: false }));
+                        return { type: 'line', data: { labels: data.labels, datasets: lineDatasets }, options: { ...commonOptions, plugins: { legend: { ...commonOptions.plugins.legend, position: 'top' } } } };
+                    case 'daily_line':
+                        return { type: 'line', data: { labels: data.labels, datasets: [{ label: 'Daily Spending', data: data.values, borderColor: chartColors.line1, backgroundColor: chartColors.line1 + '33', tension: 0.3, fill: true, pointRadius: 1 }] }, options: { ...commonOptions, plugins: { legend: { display: false } } } };
+                    default: return {};
                 }
             }
 
             document.addEventListener('DOMContentLoaded', () => {
                 const chartConfigs = [
                     { id: 'monthlyBarChart', type: 'bar', url: `/chart-data?type=bar` },
-                    { id: 'pacingChart', type: 'pacing', url: `/chart-data?type=pacing&month={{ selected_month }}&year={{ selected_year }}` }
+                    { id: 'pacingChart', type: 'pacing', url: `/chart-data?type=pacing&month={{ selected_month }}&year={{ selected_year }}` },
+                    { id: 'dailyLineChart', type: 'daily_line', url: `/chart-data?type=daily_line&month={{ selected_month }}&year={{ selected_year }}` }
                 ];
                 chartConfigs.forEach(renderChart);
             });
         </script>
 
         {% else %}
-        <div class="flex items-center justify-center min-h-screen bg-gray-100">
-            <div class="w-full max-w-md px-8 py-10 card">
-                <h2 class="text-3xl font-bold text-center text-gray-800 mb-8">{{ title }}</h2>
-                {% with messages = get_flashed_messages(with_categories=true) %} {% if messages %}
-                    {% for category, message in messages %} <div class="alert alert-{{ category }}">{{ message }}</div> {% endfor %}
-                {% endif %} {% endwith %}
-                <form method="POST" action="">
-                    <div class="mb-6"><label for="username" class="block text-sm font-medium text-gray-700 mb-2">Username</label><input type="text" name="username" id="username" class="form-input" required></div>
-                    <div class="mb-6"><label for="password" class="block text-sm font-medium text-gray-700 mb-2">Password</label><input type="password" name="password" id="password" class="form-input" required></div>
-                    <div><button type="submit" class="w-full btn-primary">{{ title }}</button></div>
-                </form>
-                <p class="text-center text-sm text-gray-600 mt-6">
-                    {% if title == 'Login' %}Don't have an account? <a href="{{ url_for('signup') }}" class="font-medium text-indigo-600 hover:text-indigo-500">Sign Up</a>
-                    {% else %}Already have an account? <a href="{{ url_for('login') }}" class="font-medium text-indigo-600 hover:text-indigo-500">Login</a>{% endif %}
-                </p>
+        <div class="hero min-h-screen bg-base-200">
+            <div class="hero-content flex-col lg:flex-row-reverse">
+                <div class="text-center lg:text-left">
+                    <h1 class="text-5xl font-bold">{{ title }} to ExpenSight!</h1>
+                    <p class="py-6">Gain powerful insights into your spending habits. Our professional-grade tools help you track, analyze, and take control of your financial future.</p>
+                </div>
+                <div class="card shrink-0 w-full max-w-sm shadow-2xl bg-base-100">
+                    <form method="POST" action="" class="card-body">
+                        {% with messages = get_flashed_messages(with_categories=true) %} {% if messages %}
+                            {% for category, message in messages %} <div role="alert" class="alert alert-{{ 'error' if category == 'danger' else category }} mb-2"><svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span>{{ message }}</span></div> {% endfor %}
+                        {% endif %} {% endwith %}
+                        <div class="form-control"><label class="label"><span class="label-text">Username</span></label><input type="text" name="username" class="input input-bordered" required></div>
+                        <div class="form-control"><label class="label"><span class="label-text">Password</span></label><input type="password" name="password" class="input input-bordered" required></div>
+                        <div class="form-control mt-6"><button type="submit" class="btn btn-primary">{{ title }}</button></div>
+                        <div class="divider text-sm"></div>
+                        <p class="text-center text-sm">
+                            {% if title == 'Login' %}Don't have an account? <a href="{{ url_for('signup') }}" class="link link-primary">Sign Up</a>
+                            {% else %}Already have an account? <a href="{{ url_for('login') }}" class="link link-primary">Login</a>{% endif %}
+                        </p>
+                    </form>
+                </div>
             </div>
         </div>
         {% endif %}
@@ -427,7 +354,8 @@ def logout():
 @login_required
 def dashboard():
     today = date.today()
-    view = request.args.get('view', 'all')
+    # BACKEND CHANGE: Default view is now 'today' instead of 'all'
+    view = request.args.get('view', 'today')
     
     try:
         selected_month = int(request.args.get('month', today.month))
@@ -523,6 +451,9 @@ def chart_data():
     if chart_type == 'pacing':
         return jsonify(get_pacing_chart_data(current_user.id, year, month))
     
+    if chart_type == 'daily_line':
+        return jsonify(get_daily_line_chart_data(current_user.id, year, month))
+    
     return jsonify({})
 
 # --- Helper Functions ---
@@ -536,17 +467,39 @@ def _month_delta(months):
 def get_pacing_chart_data(user_id, year, month):
     start_current = date(year, month, 1)
     days_in_month = calendar.monthrange(year, month)[1]
-    start_prev = (start_current - timedelta(days=1)).replace(day=1)
-
+    prev_month_date = start_current - timedelta(days=1)
+    start_prev = prev_month_date.replace(day=1)
+    
     datasets = []
     for period_start, label in [(start_current, 'This Month'), (start_prev, 'Last Month')]:
         end_period = date(period_start.year, period_start.month, calendar.monthrange(period_start.year, period_start.month)[1])
         expenses = db.session.query(Expense.date, Expense.amount).filter(Expense.user_id == user_id, Expense.date.between(period_start, end_period)).all()
         daily_totals = defaultdict(float)
         for d, amount in expenses: daily_totals[d.day] += amount
-        cumulative_totals = [sum(daily_totals[day] for day in range(1, i + 1)) for i in range(1, days_in_month + 1)]
+        cumulative_totals = [sum(daily_totals.get(day, 0) for day in range(1, i + 1)) for i in range(1, days_in_month + 1)]
         datasets.append({'label': label, 'data': cumulative_totals})
+        
     return {'labels': list(range(1, days_in_month + 1)), 'datasets': datasets}
+
+def get_daily_line_chart_data(user_id, year, month):
+    start_date = date(year, month, 1)
+    days_in_month = calendar.monthrange(year, month)[1]
+    end_date = date(year, month, days_in_month)
+
+    daily_expenses = db.session.query(
+        extract('day', Expense.date).label('day'),
+        func.sum(Expense.amount)
+    ).filter(
+        Expense.user_id == user_id,
+        Expense.date.between(start_date, end_date)
+    ).group_by('day').all()
+    
+    expense_map = {int(day): amount for day, amount in daily_expenses}
+    labels = [str(d) for d in range(1, days_in_month + 1)]
+    values = [expense_map.get(d, 0) for d in range(1, days_in_month + 1)]
+
+    return {'labels': labels, 'values': values}
+
 
 def get_dashboard_stats(month, year):
     stats = {'today_spending': 0, 'total_month': 0, 'projected_monthly_total': 0, 'summary': []}
